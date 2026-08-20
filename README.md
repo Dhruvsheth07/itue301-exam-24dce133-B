@@ -97,9 +97,10 @@ itue301-exam-[roll-number]-[batch]/
 │   │   │
 │   │   ├── pages/
 │   │   │   ├── HomePage.jsx
-│   │   │   ├── DoctorsPage.jsx
-│   │   │   └── BookingPage.jsx
-│   │   │
+│   │   │   ├── doctors/
+│   │   │   │   └──DoctorsPage.jsx
+│   │   │   └── booking/
+│   │   │       └──BookingPage.jsx
 │   │   ├── App.jsx
 │   │   ├── main.jsx
 │   │   ├── App.css
