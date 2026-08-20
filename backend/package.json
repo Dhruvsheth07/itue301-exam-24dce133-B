@@ -1,0 +1,16 @@
+{
+  "name": "hospital-appointment-backend",
+  "version": "1.0.0",
+  "description": "ITUE301 Set A Hospital Appointment System Backend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test-db": "node test-db.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongoose": "^8.9.0"
+  }
+}
