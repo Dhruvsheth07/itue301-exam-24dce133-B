@@ -62,3 +62,9 @@ Measured using `npm run build` (`vite build`) in `frontend/`:
 1. **Build output (`DoctorPanel` separate chunk):** Run `cd frontend && npm run build` and capture the terminal output showing `dist/assets/DoctorPanel-*.js` emitted separately from `dist/assets/index-*.js`.
 2. **Chrome DevTools Slow 3G:** Open Chrome DevTools -> **Network** tab -> set throttling to **Slow 3G** -> refresh the app on `/book` or `/my-appointments`.
 3. **On-demand chunk loading:** Confirm `DoctorPanel-*.js` is **not** downloaded for patient routes (`/book`, `/my-appointments`), and is fetched (with the `Loading doctor tools…` fallback shown during Slow 3G) only when a `doctor` user navigates to `/doctor`.
+
+## REST API Architecture & Richardson Maturity Model
+
+**Richardson Maturity Model Level:** **Level 2**
+
+The MediSlot REST API reaches Level 2 by exposing distinct resource-oriented URIs (`/api/v1/auth`, `/api/v1/doctors`, `/api/v1/appointments`) with standard HTTP methods (`GET`, `POST`, `PATCH`) for every operation. It also uses accurate HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`) across success and error states, stopping short of Level 3 because responses do not embed HATEOAS hypermedia controls.
