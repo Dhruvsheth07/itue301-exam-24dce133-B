@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const Doctor = require('../models/Doctor');
 const generateAppointmentNo = require('../utils/generateAppointmentNo');
+const appointmentEvents = require('../events/appointmentEvents');
 
 const NEXT_STATUS = {
   booked: 'checked-in',
@@ -71,6 +72,14 @@ async function bookAppointment(req, res, next) {
     });
 
     await appointment.populate('doctorId', 'name specialization');
+
+    // Emit asynchronous reminder event without delaying the HTTP 201 response
+    appointmentEvents.emit('appointment-booked', {
+      appointmentNo: appointment.appointmentNo,
+      doctorName: doctor.name,
+      date,
+      timeSlot: appointment.timeSlot,
+    });
 
     return res.status(201).json({
       success: true,

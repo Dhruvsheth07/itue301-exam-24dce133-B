@@ -88,3 +88,32 @@ The MediSlot REST API reaches Level 2 by exposing distinct resource-oriented URI
 cd backend
 node seed/seedDoctors.js
 ```
+
+## Caching Performance Evidence (`node-cache`, TTL = 60s, Key = `doctors:all`)
+
+Measured on `GET /api/v1/doctors` against the local Express + MongoDB (`medislot`) server:
+
+| Request | 1 | 2 | 3 | Average |
+| --- | --- | --- | --- | --- |
+| MISS | 6.64 ms | 4.23 ms | 3.77 ms | 4.88 ms |
+| HIT | 2.02 ms | 1.92 ms | 1.91 ms | 1.95 ms |
+
+Cache `HIT` responses are roughly 60% faster on average (`1.95 ms` vs `4.88 ms`) because they return the serialized doctor directory directly from in-memory `node-cache` without round-tripping to MongoDB.
+
+## Asynchronous Event Processing & Evidence
+
+- **Event Emitter:** `backend/events/appointmentEvents.js` exports a shared `AppointmentEventEmitter` instance; `backend/listeners/reminderListener.js` registers a single `appointment-booked` listener at startup (`server.js`) that logs `[REMINDER] start` and `[REMINDER] done` around a non-blocking 2-second simulated SMS delay while catching errors safely.
+- **Observed Non-Blocking Log Sequence (`POST /api/v1/appointments`, HTTP `201` returned in `44.92 ms`):**
+  ```text
+  [2026-12-08T08:49:20.222Z] [REMINDER] start | appointmentNo=MS-2026-C3B11E doctor=Dr. Aarav Mehta date=2026-12-29 slot=11:30
+  [POST] [/api/v1/appointments] [201] [19 ms]
+  [2026-12-08T08:49:22.226Z] [REMINDER] done | appointmentNo=MS-2026-C3B11E doctor=Dr. Aarav Mehta
+  ```
+- **Observed Cache Headers & Invalidation:** `GET /api/v1/doctors` returned `X-Cache: MISS` on cold fetch, `X-Cache: HIT` on subsequent requests, and `X-Cache: MISS` immediately after `PATCH /api/v1/doctors/:id` invalidated `doctors:all`; booked appointments were verified directly in the MongoDB `Appointment` collection.
+
+## Horizontal Scaling Analysis (Three Backend Instances Behind a Load Balancer)
+
+In a stateless backend architecture scaled to three Express instances behind a load balancer, process-local state breaks consistency: invalidating `node-cache` on one instance after `PATCH /api/v1/doctors/:id` leaves stale `doctors:all` entries on the other two instances.
+Similarly, Node.js `EventEmitter` operates strictly inside a single process memory space, so `appointment-booked` events are neither shared across instances nor durable if a worker instance restarts before the reminder completes.
+Furthermore, concurrent `POST /api/v1/appointments` requests hitting different instances can both read an unoccupied slot before either commits, causing simultaneous double-booking of the same doctor slot.
+To preserve stateless horizontal scalability, replace `node-cache` with a centralized **Redis** cache, move background reminders to a shared **message broker/queue** (such as Redis/BullMQ or RabbitMQ), and enforce slot exclusivity in **MongoDB** using atomic operations/transactions alongside a partial unique index on `{ doctorId: 1, date: 1, timeSlot: 1 }` excluding `cancelled` appointments.
