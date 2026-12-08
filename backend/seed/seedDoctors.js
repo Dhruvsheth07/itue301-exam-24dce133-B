@@ -1,9 +1,10 @@
+const path = require('path');
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
 const connectDB = require('../config/db');
 const Doctor = require('../models/Doctor');
 
-dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const SEED_DOCTORS = [
   {

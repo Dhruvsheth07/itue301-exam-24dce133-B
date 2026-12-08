@@ -1,3 +1,4 @@
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
@@ -12,7 +13,7 @@ const authRoutes = require('./routes/authRoutes');
 const doctorRoutes = require('./routes/doctorRoutes');
 const appointmentRoutes = require('./routes/appointmentRoutes');
 
-dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '.env') });
 
 // Register asynchronous appointment reminder listener once at startup
 registerReminderListener();
