@@ -10,6 +10,7 @@ function LoginPage() {
   const [mode, setMode] = useState('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -30,6 +31,7 @@ function LoginPage() {
 
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedName = name.trim();
+    const trimmedPhone = phone.trim();
 
     if (mode === 'register' && trimmedName.length < 2) {
       setError('Please enter your full name (at least 2 characters).');
@@ -38,6 +40,11 @@ function LoginPage() {
 
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setError('Please enter a valid email address.');
+      return;
+    }
+
+    if (mode === 'register' && !/^\d{10}$/.test(trimmedPhone)) {
+      setError('Please enter a valid 10-digit phone number.');
       return;
     }
 
@@ -56,7 +63,12 @@ function LoginPage() {
     try {
       const response =
         mode === 'register'
-          ? await authAPI.register({ name: trimmedName, email: trimmedEmail, password })
+          ? await authAPI.register({
+              name: trimmedName,
+              email: trimmedEmail,
+              phone: trimmedPhone,
+              password,
+            })
           : await authAPI.login({ email: trimmedEmail, password });
 
       const payload = response.data?.data || response.data || {};
@@ -172,6 +184,24 @@ function LoginPage() {
               required
             />
           </div>
+
+          {mode === 'register' && (
+            <div className="form-group">
+              <label htmlFor="auth-phone" className="form-label">
+                Phone Number (10 digits)
+              </label>
+              <input
+                id="auth-phone"
+                type="tel"
+                className="form-control"
+                placeholder="9876543210"
+                maxLength={10}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                required
+              />
+            </div>
+          )}
 
           <div className="form-group">
             <label htmlFor="auth-password" className="form-label">

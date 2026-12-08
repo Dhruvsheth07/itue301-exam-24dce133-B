@@ -1,7 +1,6 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const mongoose = require('mongoose');
-const store = require('../utils/tempStore');
+const User = require('../models/User');
 
 function getJwtSecret() {
   const secret = process.env.JWT_SECRET;
@@ -19,6 +18,7 @@ function sanitizeUser(user) {
     _id: user._id,
     name: user.name,
     email: user.email,
+    phone: user.phone,
     role: user.role,
   };
 }
@@ -33,26 +33,11 @@ function signToken(user) {
 
 /**
  * POST /api/v1/auth/register
- * Registers a new user, hashes password with bcrypt, and always forces role 'patient'.
+ * Registers a patient, hashes password using bcrypt, and ignores any client-supplied role.
  */
 async function register(req, res, next) {
   try {
-    const { name, email, password } = req.body || {};
-
-    if (!name || typeof name !== 'string' || name.trim().length < 2) {
-      return res.status(400).json({
-        success: false,
-        message: 'Name is required (minimum 2 characters).',
-      });
-    }
-
-    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      return res.status(400).json({
-        success: false,
-        message: 'A valid email address is required.',
-      });
-    }
+    const { name, email, password, phone } = req.body || {};
 
     if (!password || typeof password !== 'string' || password.length < 6) {
       return res.status(400).json({
@@ -61,33 +46,34 @@ async function register(req, res, next) {
       });
     }
 
-    const existingUser = store.users.find((u) => u.email === normalizedEmail);
-    if (existingUser) {
-      return res.status(409).json({
-        success: false,
-        message: 'An account with this email already exists.',
-      });
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (normalizedEmail) {
+      const existingUser = await User.findOne({ email: normalizedEmail });
+      if (existingUser) {
+        return res.status(409).json({
+          success: false,
+          message: 'An account with this email already exists.',
+        });
+      }
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Always enforce role 'patient' regardless of any role sent by client
-    const newUser = {
-      _id: new mongoose.Types.ObjectId().toString(),
-      name: name.trim(),
+    // Always force role 'patient' regardless of any role sent by client
+    const user = await User.create({
+      name,
       email: normalizedEmail,
-      passwordHash,
+      password: hashedPassword,
+      phone,
       role: 'patient',
-      createdAt: new Date().toISOString(),
-    };
+    });
 
-    store.users.push(newUser);
-    const token = signToken(newUser);
+    const token = signToken(user);
 
     return res.status(201).json({
       success: true,
       token,
-      user: sanitizeUser(newUser),
+      user: sanitizeUser(user),
     });
   } catch (err) {
     return next(err);
@@ -96,7 +82,7 @@ async function register(req, res, next) {
 
 /**
  * POST /api/v1/auth/login
- * Verifies email and password, returning a 1-hour JWT with { id, role } and safe user details.
+ * Verifies credentials and returns a 1-hour JWT with { id, role }.
  */
 async function login(req, res, next) {
   try {
@@ -110,7 +96,7 @@ async function login(req, res, next) {
       });
     }
 
-    const user = store.users.find((u) => u.email === normalizedEmail);
+    const user = await User.findOne({ email: normalizedEmail }).select('+password');
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -118,7 +104,7 @@ async function login(req, res, next) {
       });
     }
 
-    const passwordMatches = await bcrypt.compare(password, user.passwordHash);
+    const passwordMatches = await bcrypt.compare(password, user.password);
     if (!passwordMatches) {
       return res.status(401).json({
         success: false,

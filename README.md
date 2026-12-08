@@ -68,3 +68,23 @@ Measured using `npm run build` (`vite build`) in `frontend/`:
 **Richardson Maturity Model Level:** **Level 2**
 
 The MediSlot REST API reaches Level 2 by exposing distinct resource-oriented URIs (`/api/v1/auth`, `/api/v1/doctors`, `/api/v1/appointments`) with standard HTTP methods (`GET`, `POST`, `PATCH`) for every operation. It also uses accurate HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`) across success and error states, stopping short of Level 3 because responses do not embed HATEOAS hypermedia controls.
+
+## MongoDB Schema Design & Business Rules
+
+- **Database:** `medislot`
+- **Collections:** `User`, `Doctor`, `Appointment` (explicitly named, `timestamps: true` on all schemas)
+- **Indexes on `Appointment`:**
+  - `{ doctorId: 1, date: 1, timeSlot: 1 }` for slot conflict lookups
+  - `{ patientId: 1, date: -1 }` for patient appointment history sorting
+- **Validation & Business Rules:**
+  - `User` enforces unique lowercase `email`, `select: false` on `password`, 10-digit `phone`, and role enum (`patient`, `doctor`, `admin`; default `patient`).
+  - `Doctor` enforces `consultationFee` bounds (`100` to `5000`) and `isAvailable` boolean flag.
+  - `Appointment` stores dates at midnight UTC (`T00:00:00.000Z`), validates doctor availability (`400`), checks slot conflicts ignoring `cancelled` appointments (`409`), computes fee server-side (`80%` rounded to nearest rupee for `video`), enforces cancellation only on `booked` visits, and allows only sequential transitions (`booked -> checked-in -> in-consultation -> completed`).
+  - Database error mapping handles `ValidationError` (`400`), duplicate key `11000` (`409`), and `CastError` (`400`) without exposing raw Mongoose errors or stack traces.
+
+### Seeding Doctors
+
+```bash
+cd backend
+node seed/seedDoctors.js
+```

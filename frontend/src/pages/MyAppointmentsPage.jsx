@@ -216,7 +216,9 @@ function MyAppointmentsPage() {
             <AppointmentCard
               key={appointment._id || appointment.appointmentNo}
               appointmentNo={appointment.appointmentNo}
-              doctorName={appointment.doctorName || appointment.doctor?.name}
+              doctorName={
+                appointment.doctorName || appointment.doctorId?.name || appointment.doctor?.name
+              }
               date={appointment.date}
               timeSlot={appointment.timeSlot}
               visitType={appointment.visitType}

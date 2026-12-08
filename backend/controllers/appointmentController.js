@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
-const store = require('../utils/tempStore');
+const Appointment = require('../models/Appointment');
+const Doctor = require('../models/Doctor');
+const generateAppointmentNo = require('../utils/generateAppointmentNo');
 
 const NEXT_STATUS = {
   booked: 'checked-in',
@@ -13,61 +15,62 @@ function isValidObjectId(id) {
 
 /**
  * POST /api/v1/appointments
- * Patient-only endpoint to book an appointment after validation middleware passes.
+ * Books an appointment following availability, conflict, and server-side fee calculation rules.
  */
 async function bookAppointment(req, res, next) {
   try {
     const { doctorId, date, timeSlot, visitType } = req.body;
 
-    const doctor = store.doctors.find((doc) => String(doc._id) === String(doctorId));
-    if (!doctor) {
-      return res.status(404).json({
-        success: false,
-        message: 'Selected doctor was not found.',
-      });
-    }
-
-    if (doctor.isAvailable === false) {
+    // 1-3. Verify doctor exists and is currently available
+    const doctor = await Doctor.findById(doctorId);
+    if (!doctor || !doctor.isAvailable) {
       return res.status(400).json({
         success: false,
-        message: 'Selected doctor is currently unavailable.',
+        message: 'Selected doctor does not exist or is currently unavailable.',
       });
     }
 
-    const conflict = store.appointments.find(
-      (appt) =>
-        String(appt.doctorId) === String(doctorId) &&
-        appt.date === date &&
-        appt.timeSlot === timeSlot &&
-        appt.status !== 'cancelled'
-    );
+    // Store appointment dates at midnight UTC
+    const appointmentDate = new Date(`${date}T00:00:00.000Z`);
 
-    if (conflict) {
+    // 4-6. Check slot occupation while ignoring cancelled appointments
+    const existingAppointment = await Appointment.findOne({
+      doctorId,
+      date: appointmentDate,
+      timeSlot,
+      status: { $ne: 'cancelled' },
+    });
+
+    if (existingAppointment) {
       return res.status(409).json({
         success: false,
         message: 'Selected time slot is already booked for this doctor.',
       });
     }
 
-    const fee = Math.round(
-      visitType === 'video' ? doctor.consultationFee * 0.8 : doctor.consultationFee
-    );
+    // 7-10. Compute fee strictly on the server (ignore any client-sent fee)
+    const rawFee =
+      visitType === 'video' ? doctor.consultationFee * 0.8 : doctor.consultationFee;
+    const fee = Math.round(rawFee);
 
-    const appointment = {
-      _id: new mongoose.Types.ObjectId().toString(),
-      appointmentNo: store.nextAppointmentNo(),
-      patientId: String(req.user.id),
-      doctorId: String(doctor._id),
-      doctorName: doctor.name,
-      date,
+    // 11-13. Generate unique appointmentNo, save, and return HTTP 201
+    let appointmentNo = generateAppointmentNo();
+    while (await Appointment.exists({ appointmentNo })) {
+      appointmentNo = generateAppointmentNo();
+    }
+
+    const appointment = await Appointment.create({
+      appointmentNo,
+      patientId: req.user.id,
+      doctorId: doctor._id,
+      date: appointmentDate,
       timeSlot,
       visitType,
       fee,
       status: 'booked',
-      createdAt: new Date().toISOString(),
-    };
+    });
 
-    store.appointments.push(appointment);
+    await appointment.populate('doctorId', 'name specialization');
 
     return res.status(201).json({
       success: true,
@@ -81,19 +84,18 @@ async function bookAppointment(req, res, next) {
 
 /**
  * GET /api/v1/appointments/my
- * Patient-only endpoint returning all appointments for the logged-in patient.
+ * Returns logged-in patient's appointments sorted newest first with populated doctor details.
  */
 async function getMyAppointments(req, res, next) {
   try {
-    const myAppointments = store.appointments
-      .filter((appt) => String(appt.patientId) === String(req.user.id))
-      .slice()
-      .reverse();
+    const appointments = await Appointment.find({ patientId: req.user.id })
+      .populate('doctorId', 'name specialization')
+      .sort({ date: -1, createdAt: -1 });
 
     return res.status(200).json({
       success: true,
-      count: myAppointments.length,
-      appointments: myAppointments,
+      count: appointments.length,
+      appointments,
     });
   } catch (err) {
     return next(err);
@@ -102,7 +104,7 @@ async function getMyAppointments(req, res, next) {
 
 /**
  * PATCH /api/v1/appointments/:id/cancel
- * Cancels an appointment if the authenticated user is the owner and status is 'booked'.
+ * Cancels an appointment owned by the authenticated user if status is 'booked'.
  */
 async function cancelAppointment(req, res, next) {
   try {
@@ -114,7 +116,7 @@ async function cancelAppointment(req, res, next) {
       });
     }
 
-    const appointment = store.appointments.find((appt) => String(appt._id) === String(id));
+    const appointment = await Appointment.findById(id);
     if (!appointment) {
       return res.status(404).json({
         success: false,
@@ -132,11 +134,13 @@ async function cancelAppointment(req, res, next) {
     if (appointment.status !== 'booked') {
       return res.status(400).json({
         success: false,
-        message: `Cannot cancel an appointment with status '${appointment.status}'.`,
+        message: `Only booked appointments can be cancelled (current status: '${appointment.status}').`,
       });
     }
 
     appointment.status = 'cancelled';
+    await appointment.save();
+    await appointment.populate('doctorId', 'name specialization');
 
     return res.status(200).json({
       success: true,
@@ -149,7 +153,7 @@ async function cancelAppointment(req, res, next) {
 
 /**
  * PATCH /api/v1/appointments/:id/status
- * Doctor-only endpoint to update appointment status sequentially:
+ * Doctor-only sequential status transition:
  * booked -> checked-in -> in-consultation -> completed.
  */
 async function updateAppointmentStatus(req, res, next) {
@@ -162,7 +166,7 @@ async function updateAppointmentStatus(req, res, next) {
       });
     }
 
-    const appointment = store.appointments.find((appt) => String(appt._id) === String(id));
+    const appointment = await Appointment.findById(id);
     if (!appointment) {
       return res.status(404).json({
         success: false,
@@ -179,14 +183,16 @@ async function updateAppointmentStatus(req, res, next) {
     }
 
     const requestedStatus = req.body?.status;
-    if (requestedStatus !== undefined && requestedStatus !== allowedNext) {
+    if (!requestedStatus || requestedStatus !== allowedNext) {
       return res.status(400).json({
         success: false,
-        message: `Invalid sequential transition. Expected '${allowedNext}' after '${appointment.status}'.`,
+        message: `Invalid status transition. Expected '${allowedNext}' after '${appointment.status}'.`,
       });
     }
 
     appointment.status = allowedNext;
+    await appointment.save();
+    await appointment.populate('doctorId', 'name specialization');
 
     return res.status(200).json({
       success: true,
