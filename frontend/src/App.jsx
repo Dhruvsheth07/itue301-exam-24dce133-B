@@ -7,7 +7,7 @@ import LoginPage from './pages/LoginPage.jsx';
 import BookAppointmentPage from './pages/BookAppointmentPage.jsx';
 import MyAppointmentsPage from './pages/MyAppointmentsPage.jsx';
 
-// Lazy-load DoctorPanel so doctor-specific code loads only when accessed
+// Lazy-load DoctorPanel separately so only doctor sessions download its chunk
 const DoctorPanel = lazy(() => import('./pages/DoctorPanel.jsx'));
 
 function App() {
@@ -37,7 +37,7 @@ function App() {
             path="/doctor"
             element={
               <ProtectedRoute allowedRoles={['doctor']}>
-                <Suspense fallback={<Loading fullPage message="Loading Doctor Panel..." />}>
+                <Suspense fallback={<Loading fullPage message="Loading doctor tools…" />}>
                   <DoctorPanel />
                 </Suspense>
               </ProtectedRoute>

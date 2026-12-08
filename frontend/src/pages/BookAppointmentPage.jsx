@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import axios from 'axios';
+import { Link, useNavigate } from 'react-router-dom';
 import Loading from '../components/Loading.jsx';
 import { formatAppointmentDate } from '../components/AppointmentCard.jsx';
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+import { useAuth } from '../context/AuthContext.jsx';
+import { appointmentAPI, doctorAPI } from '../services/api.js';
 
 const ALLOWED_SLOTS = [
   '09:00',
@@ -25,6 +25,9 @@ function getTodayISODate() {
 }
 
 function BookAppointmentPage() {
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [doctors, setDoctors] = useState([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
   const [doctorsError, setDoctorsError] = useState('');
@@ -35,15 +38,16 @@ function BookAppointmentPage() {
   const [timeSlot, setTimeSlot] = useState('');
   const [visitType, setVisitType] = useState('in-person');
 
+  const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
-  const [formFeedback, setFormFeedback] = useState('');
+  const [bookedAppointmentNo, setBookedAppointmentNo] = useState('');
 
   const fetchDoctors = useCallback(async () => {
     setLoadingDoctors(true);
     setDoctorsError('');
 
     try {
-      const response = await axios.get(`${API_BASE_URL}/doctors`);
+      const response = await doctorAPI.getDoctors();
       const payload = response.data;
       const list = Array.isArray(payload)
         ? payload
@@ -54,6 +58,11 @@ function BookAppointmentPage() {
             : [];
       setDoctors(list);
     } catch (err) {
+      if (err.response?.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
       const message =
         err.response?.data?.message ||
         'Unable to load doctors from the server. Please verify the backend API is running.';
@@ -62,7 +71,7 @@ function BookAppointmentPage() {
     } finally {
       setLoadingDoctors(false);
     }
-  }, []);
+  }, [logout, navigate]);
 
   useEffect(() => {
     fetchDoctors();
@@ -76,10 +85,10 @@ function BookAppointmentPage() {
     ? Math.round(visitType === 'video' ? baseConsultationFee * 0.8 : baseConsultationFee)
     : 0;
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setFormError('');
-    setFormFeedback('');
+    setBookedAppointmentNo('');
 
     if (!doctorId) {
       setFormError('Please select a doctor.');
@@ -101,9 +110,39 @@ function BookAppointmentPage() {
       return;
     }
 
-    setFormFeedback(
-      `Appointment details validated for ${selectedDoctor?.name || 'selected doctor'} on ${formatAppointmentDate(date)} at ${timeSlot} (Payable Fee: ₹${payableFee}).`
-    );
+    setSubmitting(true);
+
+    try {
+      const response = await appointmentAPI.bookAppointment(
+        {
+          doctorId,
+          date,
+          timeSlot,
+          visitType,
+        },
+        token
+      );
+
+      const payload = response.data || {};
+      const created = payload.appointment || payload.data || payload;
+      const appointmentNo = payload.appointmentNo || created?.appointmentNo;
+
+      setBookedAppointmentNo(appointmentNo || 'Confirmed');
+      setTimeSlot('');
+    } catch (err) {
+      if (err.response?.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+      const serverMessage =
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        'Unable to book appointment. Please try again.';
+      setFormError(serverMessage);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -132,9 +171,15 @@ function BookAppointmentPage() {
         </div>
       )}
 
-      {formFeedback && (
-        <div className="alert alert-info" role="status">
-          <span>{formFeedback}</span>
+      {bookedAppointmentNo && (
+        <div className="alert alert-success" role="status">
+          <span>
+            Appointment booked successfully! Your appointment number is{' '}
+            <strong>{bookedAppointmentNo}</strong>.
+          </span>
+          <Link to="/my-appointments" className="btn btn-outline btn-sm">
+            View My Appointments
+          </Link>
         </div>
       )}
 
@@ -257,9 +302,9 @@ function BookAppointmentPage() {
             <button
               type="submit"
               className="btn btn-primary btn-block"
-              disabled={loadingDoctors || doctors.length === 0}
+              disabled={loadingDoctors || doctors.length === 0 || submitting}
             >
-              Confirm Appointment
+              {submitting ? 'Booking Appointment...' : 'Confirm Appointment'}
             </button>
           </form>
         </div>

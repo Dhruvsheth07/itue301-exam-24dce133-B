@@ -47,3 +47,18 @@ cp .env.example .env
 npm install
 npm run dev
 ```
+
+## Lazy Loading Performance Measurement
+
+Measured using `npm run build` (`vite build`) in `frontend/`:
+
+| Build Configuration | Main JS Bundle Size | Separate `DoctorPanel` Chunk |
+| --- | --- | --- |
+| Before lazy loading (eager import) | `252.91 kB` (gzip: `83.23 kB`) | None (bundled into main JS) |
+| After lazy loading (`React.lazy` + `Suspense`) | `250.67 kB` (gzip: `83.14 kB`) | `DoctorPanel-wN1sBYoM.js` (`3.72 kB`, gzip: `1.31 kB`) |
+
+## Screenshot Verification Checklist
+
+1. **Build output (`DoctorPanel` separate chunk):** Run `cd frontend && npm run build` and capture the terminal output showing `dist/assets/DoctorPanel-*.js` emitted separately from `dist/assets/index-*.js`.
+2. **Chrome DevTools Slow 3G:** Open Chrome DevTools -> **Network** tab -> set throttling to **Slow 3G** -> refresh the app on `/book` or `/my-appointments`.
+3. **On-demand chunk loading:** Confirm `DoctorPanel-*.js` is **not** downloaded for patient routes (`/book`, `/my-appointments`), and is fetched (with the `Loading doctor tools…` fallback shown during Slow 3G) only when a `doctor` user navigates to `/doctor`.

@@ -1,24 +1,89 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import AppointmentCard from '../components/AppointmentCard.jsx';
 import Loading from '../components/Loading.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { appointmentAPI } from '../services/api.js';
 
 function MyAppointmentsPage() {
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [appointments, setAppointments] = useState([]);
-  const [loading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [visitTypeFilter, setVisitTypeFilter] = useState('all');
 
-  const handleCancel = (appointmentNo) => {
+  const fetchAppointments = useCallback(async () => {
+    setLoading(true);
     setError('');
-    setAppointments((prev) =>
-      prev.map((item) =>
-        item.appointmentNo === appointmentNo ? { ...item, status: 'cancelled' } : item
-      )
-    );
+
+    try {
+      const response = await appointmentAPI.getMyAppointments(token);
+      const payload = response.data;
+      const list = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.appointments)
+          ? payload.appointments
+          : Array.isArray(payload?.data)
+            ? payload.data
+            : [];
+      setAppointments(list);
+    } catch (err) {
+      if (err.response?.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+      setError('Unable to load your appointments. Please try again.');
+      setAppointments([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [token, logout, navigate]);
+
+  useEffect(() => {
+    fetchAppointments();
+  }, [fetchAppointments]);
+
+  const handleCancel = async (appointmentNo) => {
+    setActionError('');
+    const target = appointments.find((item) => item.appointmentNo === appointmentNo);
+    const appointmentId = target?._id || target?.id || appointmentNo;
+
+    try {
+      const response = await appointmentAPI.cancelAppointment(appointmentId, token);
+      const updated = response.data?.appointment || response.data?.data || response.data;
+
+      // Update only the matching appointment in local state using the server response
+      setAppointments((prev) =>
+        prev.map((item) => {
+          const matchesById =
+            item._id && updated?._id && String(item._id) === String(updated._id);
+          const matchesByNo = item.appointmentNo === appointmentNo;
+          if (!matchesById && !matchesByNo) return item;
+          return {
+            ...item,
+            ...(updated && typeof updated === 'object' ? updated : {}),
+            status: updated?.status || 'cancelled',
+          };
+        })
+      );
+    } catch (err) {
+      if (err.response?.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+      setActionError(
+        err.response?.data?.message || 'Unable to cancel appointment. Please try again.'
+      );
+    }
   };
 
+  // Both filters operate locally on the already-fetched appointments array
   const filteredAppointments = appointments.filter((item) => {
     const matchesStatus =
       statusFilter === 'all' || String(item.status).toLowerCase() === statusFilter;
@@ -66,7 +131,7 @@ function MyAppointmentsPage() {
       <div className="filters-bar">
         <div className="form-group filter-field">
           <label htmlFor="filter-status" className="form-label">
-            Filter by Status
+            Status
           </label>
           <select
             id="filter-status"
@@ -74,18 +139,18 @@ function MyAppointmentsPage() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
-            <option value="all">All Statuses</option>
-            <option value="booked">Booked</option>
-            <option value="checked-in">Checked-In</option>
-            <option value="in-consultation">In Consultation</option>
-            <option value="completed">Completed</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="all">All</option>
+            <option value="booked">booked</option>
+            <option value="checked-in">checked-in</option>
+            <option value="in-consultation">in-consultation</option>
+            <option value="completed">completed</option>
+            <option value="cancelled">cancelled</option>
           </select>
         </div>
 
         <div className="form-group filter-field">
           <label htmlFor="filter-visit-type" className="form-label">
-            Filter by Visit Type
+            Visit Type
           </label>
           <select
             id="filter-visit-type"
@@ -93,9 +158,9 @@ function MyAppointmentsPage() {
             value={visitTypeFilter}
             onChange={(e) => setVisitTypeFilter(e.target.value)}
           >
-            <option value="all">All Visit Types</option>
-            <option value="in-person">In-Person</option>
-            <option value="video">Video</option>
+            <option value="all">All</option>
+            <option value="in-person">in-person</option>
+            <option value="video">video</option>
           </select>
         </div>
 
@@ -116,11 +181,20 @@ function MyAppointmentsPage() {
       {error && (
         <div className="alert alert-error" role="alert">
           <span>{error}</span>
+          <button type="button" className="btn btn-outline btn-sm" onClick={fetchAppointments}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {actionError && (
+        <div className="alert alert-error" role="alert">
+          <span>{actionError}</span>
         </div>
       )}
 
       {loading ? (
-        <Loading message="Fetching your appointments..." />
+        <Loading message="Loading your appointments..." />
       ) : filteredAppointments.length === 0 ? (
         <div className="empty-state">
           <div className="empty-icon" aria-hidden="true">

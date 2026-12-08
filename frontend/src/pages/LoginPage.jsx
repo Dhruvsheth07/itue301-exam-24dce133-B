@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { authAPI } from '../services/api.js';
 
 function LoginPage() {
   const { isAuthenticated, role, login } = useAuth();
@@ -23,7 +24,7 @@ function LoginPage() {
     setError('');
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
 
@@ -52,22 +53,37 @@ function LoginPage() {
 
     setSubmitting(true);
 
-    // Task 1 local context sign-in; Task 2 replaces this with backend API authentication.
-    const displayName =
-      mode === 'register' ? trimmedName : trimmedEmail.split('@')[0] || 'Patient';
+    try {
+      const response =
+        mode === 'register'
+          ? await authAPI.register({ name: trimmedName, email: trimmedEmail, password })
+          : await authAPI.login({ email: trimmedEmail, password });
 
-    login(
-      {
-        name: displayName,
+      const payload = response.data?.data || response.data || {};
+      const authUser = payload.user || {
+        name: trimmedName || trimmedEmail.split('@')[0],
         email: trimmedEmail,
-        role: 'patient',
-      },
-      'local-session-pending-api',
-      'patient'
-    );
+        role: payload.role || 'patient',
+      };
+      const authToken = payload.token;
+      const authRole = payload.role || authUser.role || 'patient';
 
-    setSubmitting(false);
-    navigate('/book', { replace: true });
+      if (!authToken) {
+        setError('Invalid authentication response from server.');
+        return;
+      }
+
+      login(authUser, authToken, authRole);
+      navigate(authRole === 'doctor' ? '/doctor' : '/book', { replace: true });
+    } catch (err) {
+      const serverMessage =
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        'Unable to authenticate. Please verify your credentials and ensure the backend server is running.';
+      setError(serverMessage);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
