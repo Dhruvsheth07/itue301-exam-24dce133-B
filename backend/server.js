@@ -12,6 +12,7 @@ const { registerReminderListener } = require('./listeners/reminderListener');
 const authRoutes = require('./routes/authRoutes');
 const doctorRoutes = require('./routes/doctorRoutes');
 const appointmentRoutes = require('./routes/appointmentRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 
 dotenv.config({ path: path.resolve(__dirname, '.env') });
 
@@ -35,6 +36,7 @@ app.get('/', (req, res) => {
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/doctors', doctorRoutes);
 app.use('/api/v1/appointments', appointmentRoutes);
+app.use('/api/v1/admin', adminRoutes);
 
 // 404 unknown route handler and global error handler (registered last)
 app.use(notFound);

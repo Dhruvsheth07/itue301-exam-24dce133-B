@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { getDashboardPath } from './ProtectedRoute.jsx';
 
 function NavBar() {
   const { user, role, isAuthenticated, logout } = useAuth();
@@ -13,11 +14,7 @@ function NavBar() {
 
   const isActive = (path) => location.pathname === path;
 
-  const brandDestination = isAuthenticated
-    ? role === 'doctor'
-      ? '/doctor'
-      : '/book'
-    : '/';
+  const brandDestination = isAuthenticated ? getDashboardPath(role) : '/';
 
   return (
     <header className="navbar">
@@ -35,18 +32,25 @@ function NavBar() {
         <nav className="navbar-links" aria-label="Main navigation">
           {isAuthenticated ? (
             <>
-              <Link
-                to="/book"
-                className={`nav-link ${isActive('/book') ? 'nav-link-active' : ''}`}
-              >
-                Book Appointment
-              </Link>
-              <Link
-                to="/my-appointments"
-                className={`nav-link ${isActive('/my-appointments') ? 'nav-link-active' : ''}`}
-              >
-                My Appointments
-              </Link>
+              {role === 'admin' && (
+                <>
+                  <Link
+                    to="/admin"
+                    className={`nav-link ${isActive('/admin') ? 'nav-link-active' : ''}`}
+                  >
+                    Admin Dashboard
+                  </Link>
+                  <Link
+                    to="/admin/doctors"
+                    className={`nav-link ${
+                      location.pathname.startsWith('/admin/doctors') ? 'nav-link-active' : ''
+                    }`}
+                  >
+                    Manage Doctors
+                  </Link>
+                </>
+              )}
+
               {role === 'doctor' && (
                 <Link
                   to="/doctor"
@@ -55,12 +59,26 @@ function NavBar() {
                   Doctor Panel
                 </Link>
               )}
+
+              {role === 'patient' && (
+                <>
+                  <Link
+                    to="/book"
+                    className={`nav-link ${isActive('/book') ? 'nav-link-active' : ''}`}
+                  >
+                    Book Appointment
+                  </Link>
+                  <Link
+                    to="/my-appointments"
+                    className={`nav-link ${isActive('/my-appointments') ? 'nav-link-active' : ''}`}
+                  >
+                    My Appointments
+                  </Link>
+                </>
+              )}
             </>
           ) : (
-            <Link
-              to="/"
-              className={`nav-link ${isActive('/') ? 'nav-link-active' : ''}`}
-            >
+            <Link to="/" className={`nav-link ${isActive('/') ? 'nav-link-active' : ''}`}>
               Sign In
             </Link>
           )}

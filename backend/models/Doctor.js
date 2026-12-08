@@ -1,7 +1,29 @@
 const mongoose = require('mongoose');
 
+const leaveNoteSchema = new mongoose.Schema(
+  {
+    date: {
+      type: Date,
+      required: true,
+    },
+    reason: {
+      type: String,
+      trim: true,
+      default: 'Unavailable',
+    },
+  },
+  { _id: false }
+);
+
 const doctorSchema = new mongoose.Schema(
   {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: [true, 'Linked user reference is required'],
+      unique: true,
+      index: true,
+    },
     name: {
       type: String,
       required: [true, 'Doctor name is required'],
@@ -19,6 +41,18 @@ const doctorSchema = new mongoose.Schema(
       max: [5000, 'Consultation fee cannot exceed 5000'],
     },
     isAvailable: {
+      type: Boolean,
+      default: true,
+    },
+    unavailableDates: {
+      type: [Date],
+      default: [],
+    },
+    unavailableLeaveNotes: {
+      type: [leaveNoteSchema],
+      default: [],
+    },
+    isActive: {
       type: Boolean,
       default: true,
     },

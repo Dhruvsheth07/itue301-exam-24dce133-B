@@ -117,3 +117,41 @@ In a stateless backend architecture scaled to three Express instances behind a l
 Similarly, Node.js `EventEmitter` operates strictly inside a single process memory space, so `appointment-booked` events are neither shared across instances nor durable if a worker instance restarts before the reminder completes.
 Furthermore, concurrent `POST /api/v1/appointments` requests hitting different instances can both read an unoccupied slot before either commits, causing simultaneous double-booking of the same doctor slot.
 To preserve stateless horizontal scalability, replace `node-cache` with a centralized **Redis** cache, move background reminders to a shared **message broker/queue** (such as Redis/BullMQ or RabbitMQ), and enforce slot exclusivity in **MongoDB** using atomic operations/transactions alongside a partial unique index on `{ doctorId: 1, date: 1, timeSlot: 1 }` excluding `cancelled` appointments.
+
+## Admin Panel & Doctor Availability Management
+
+### Additional Database Fields (3 Collections Preserved)
+
+- **`Doctor`:** Added required unique indexed `userId` (referencing `User`), `unavailableDates` (`[Date]` stored at UTC midnight), `unavailableLeaveNotes`, and `isActive` flag.
+- **`User`:** Added `isActive` flag to support safe account deactivation without losing historical appointments.
+- **Migration & Admin Seeding:**
+  ```bash
+  cd backend
+  node seed/migrateDoctors.js
+  node seed/seedAdmin.js admin@medislot.com <your-admin-password>
+  ```
+
+### Admin & Doctor Availability Endpoints
+
+- **Admin (`authGuard`, `authorize('admin')`):**
+  - `GET /api/v1/admin/stats` — clinic overview statistics and recent appointments
+  - `POST /api/v1/admin/doctors` — atomically creates doctor `User` + linked `Doctor` profile (with replica-set transaction support or standalone compensating rollback)
+  - `GET /api/v1/admin/doctors` — list doctors with linked account info, search, filters, and optional pagination
+  - `GET /api/v1/admin/doctors/:id` — get specific doctor profile
+  - `PATCH /api/v1/admin/doctors/:id` — update doctor details, fee, availability, and active status
+  - `DELETE /api/v1/admin/doctors/:id` — safely deactivate doctor account without deleting appointment history
+- **Doctor Self-Management (`authGuard`, `authorize('doctor')`):**
+  - `GET /api/v1/doctors/me` — logged-in doctor's linked profile
+  - `GET /api/v1/doctors/me/appointments` — logged-in doctor's appointments and summary counts
+  - `GET /api/v1/doctors/me/availability` — global availability & marked leave dates
+  - `PATCH /api/v1/doctors/me/availability` — update global availability
+  - `POST /api/v1/doctors/me/unavailable-dates` — mark specific UTC date unavailable (warns if active appointments exist on that date without silently cancelling them)
+  - `DELETE /api/v1/doctors/me/unavailable-dates/:date` — restore availability for a specific date
+
+### Frontend Routes & Role Redirects
+
+- `/` (`LoginPage`) — redirects after login: `patient` -> `/my-appointments`, `doctor` -> `/doctor`, `admin` -> `/admin`
+- `/book` (`BookAppointmentPage`) — disables globally unavailable doctors and warns/blocks booking on marked leave dates
+- `/my-appointments` (`MyAppointmentsPage`) — patient appointment dashboard
+- `/doctor` (`DoctorPanel`, lazy-loaded, `doctor`-only) — overview, assigned appointments with sequential updates, global toggle, and leave date manager
+- `/admin`, `/admin/doctors`, `/admin/doctors/create`, `/admin/doctors/:id/edit` (lazy-loaded, `admin`-only via `AdminProtectedRoute`)

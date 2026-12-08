@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { getDashboardPath } from '../components/ProtectedRoute.jsx';
 import { authAPI } from '../services/api.js';
 
 function LoginPage() {
@@ -17,7 +18,7 @@ function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (isAuthenticated) {
-    return <Navigate to={role === 'doctor' ? '/doctor' : '/book'} replace />;
+    return <Navigate to={getDashboardPath(role)} replace />;
   }
 
   const handleModeChange = (nextMode) => {
@@ -86,7 +87,7 @@ function LoginPage() {
       }
 
       login(authUser, authToken, authRole);
-      navigate(authRole === 'doctor' ? '/doctor' : '/book', { replace: true });
+      navigate(getDashboardPath(authRole), { replace: true });
     } catch (err) {
       const serverMessage =
         err.response?.data?.message ||

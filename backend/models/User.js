@@ -33,6 +33,10 @@ const userSchema = new mongoose.Schema(
       },
       default: 'patient',
     },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
   },
   {
     timestamps: true,

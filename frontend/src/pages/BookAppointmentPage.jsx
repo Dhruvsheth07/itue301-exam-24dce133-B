@@ -77,13 +77,22 @@ function BookAppointmentPage() {
     fetchDoctors();
   }, [fetchDoctors]);
 
-  // Derive selected doctor and payable fee directly during render (never stored in separate state)
+  // Derive selected doctor, availability, and payable fee directly during render
   const selectedDoctor =
     doctors.find((doc) => String(doc._id || doc.id) === String(doctorId)) || null;
   const baseConsultationFee = Number(selectedDoctor?.consultationFee ?? 0);
   const payableFee = selectedDoctor
     ? Math.round(visitType === 'video' ? baseConsultationFee * 0.8 : baseConsultationFee)
     : 0;
+
+  const unavailableDateKeys = Array.isArray(selectedDoctor?.unavailableDates)
+    ? selectedDoctor.unavailableDates.map((d) => new Date(d).toISOString().slice(0, 10))
+    : [];
+
+  const isSelectedDoctorUnavailable = Boolean(
+    selectedDoctor && (selectedDoctor.isAvailable === false || selectedDoctor.isActive === false)
+  );
+  const isSelectedDateUnavailable = Boolean(date && unavailableDateKeys.includes(date));
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -95,8 +104,18 @@ function BookAppointmentPage() {
       return;
     }
 
+    if (isSelectedDoctorUnavailable) {
+      setFormError('Selected doctor is currently unavailable.');
+      return;
+    }
+
     if (!date) {
       setFormError('Please choose an appointment date.');
+      return;
+    }
+
+    if (isSelectedDateUnavailable) {
+      setFormError('This doctor is unavailable on the selected date.');
       return;
     }
 
@@ -196,7 +215,10 @@ function BookAppointmentPage() {
                 id="booking-doctor"
                 className="form-control"
                 value={doctorId}
-                onChange={(e) => setDoctorId(e.target.value)}
+                onChange={(e) => {
+                  setDoctorId(e.target.value);
+                  setFormError('');
+                }}
                 disabled={loadingDoctors || doctors.length === 0}
               >
                 <option value="">
@@ -211,10 +233,10 @@ function BookAppointmentPage() {
                   const specialization = doc.specialization ? ` (${doc.specialization})` : '';
                   const feeLabel =
                     doc.consultationFee !== undefined ? ` — ₹${doc.consultationFee}` : '';
-                  const availabilityLabel =
-                    doc.isAvailable === false ? ' [Unavailable]' : '';
+                  const isDisabled = doc.isAvailable === false || doc.isActive === false;
+                  const availabilityLabel = isDisabled ? ' [Unavailable]' : '';
                   return (
-                    <option key={id} value={id} disabled={doc.isAvailable === false}>
+                    <option key={id} value={id} disabled={isDisabled}>
                       {doc.name}
                       {specialization}
                       {feeLabel}
@@ -223,9 +245,6 @@ function BookAppointmentPage() {
                   );
                 })}
               </select>
-              <span className="field-hint">
-                Doctor directory is loaded live from GET /api/v1/doctors.
-              </span>
             </div>
 
             <div className="form-group">
@@ -238,8 +257,31 @@ function BookAppointmentPage() {
                 className="form-control"
                 min={getTodayISODate()}
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                disabled={isSelectedDoctorUnavailable}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  setFormError('');
+                }}
               />
+
+              {selectedDoctor && unavailableDateKeys.length > 0 && (
+                <div style={{ marginTop: '0.35rem' }}>
+                  <span className="field-hint">Doctor Unavailable Dates:</span>
+                  <div className="unavailable-dates-list">
+                    {unavailableDateKeys.map((dateKey) => (
+                      <span key={dateKey} className="unavailable-date-badge">
+                        {formatAppointmentDate(dateKey)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {isSelectedDateUnavailable && (
+                <div className="alert alert-warning" role="alert" style={{ marginTop: '0.6rem', marginBottom: 0 }}>
+                  <span>This doctor is unavailable on the selected date. Please pick another date.</span>
+                </div>
+              )}
             </div>
 
             <div className="form-group">
@@ -302,7 +344,13 @@ function BookAppointmentPage() {
             <button
               type="submit"
               className="btn btn-primary btn-block"
-              disabled={loadingDoctors || doctors.length === 0 || submitting}
+              disabled={
+                loadingDoctors ||
+                doctors.length === 0 ||
+                submitting ||
+                isSelectedDoctorUnavailable ||
+                isSelectedDateUnavailable
+              }
             >
               {submitting ? 'Booking Appointment...' : 'Confirm Appointment'}
             </button>

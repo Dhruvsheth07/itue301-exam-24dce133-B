@@ -1,6 +1,12 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 
+export function getDashboardPath(role) {
+  if (role === 'admin') return '/admin';
+  if (role === 'doctor') return '/doctor';
+  return '/my-appointments';
+}
+
 function ProtectedRoute({ children, allowedRoles }) {
   const { isAuthenticated, role } = useAuth();
   const location = useLocation();
@@ -10,9 +16,9 @@ function ProtectedRoute({ children, allowedRoles }) {
     return <Navigate to="/" replace state={{ from: location }} />;
   }
 
-  // Redirect authenticated non-doctors away from doctor-only routes
+  // Redirect authenticated users with the wrong role to their own dashboard
   if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(role)) {
-    return <Navigate to="/my-appointments" replace />;
+    return <Navigate to={getDashboardPath(role)} replace />;
   }
 
   return children;

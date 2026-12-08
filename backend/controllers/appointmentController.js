@@ -22,9 +22,9 @@ async function bookAppointment(req, res, next) {
   try {
     const { doctorId, date, timeSlot, visitType } = req.body;
 
-    // 1-3. Verify doctor exists and is currently available
+    // 1-3. Verify doctor exists, is active, and is globally available
     const doctor = await Doctor.findById(doctorId);
-    if (!doctor || !doctor.isAvailable) {
+    if (!doctor || doctor.isActive === false || !doctor.isAvailable) {
       return res.status(400).json({
         success: false,
         message: 'Selected doctor does not exist or is currently unavailable.',
@@ -33,6 +33,18 @@ async function bookAppointment(req, res, next) {
 
     // Store appointment dates at midnight UTC
     const appointmentDate = new Date(`${date}T00:00:00.000Z`);
+
+    // 3b. Check doctor date-specific unavailableDates
+    const isDateUnavailable =
+      Array.isArray(doctor.unavailableDates) &&
+      doctor.unavailableDates.some((d) => new Date(d).toISOString().slice(0, 10) === date);
+
+    if (isDateUnavailable) {
+      return res.status(400).json({
+        success: false,
+        message: 'This doctor is unavailable on the selected date.',
+      });
+    }
 
     // 4-6. Check slot occupation while ignoring cancelled appointments
     const existingAppointment = await Appointment.findOne({
@@ -133,6 +145,15 @@ async function cancelAppointment(req, res, next) {
       });
     }
 
+    // Enforce doctor ownership when the authenticated user has a linked Doctor profile
+    const loggedInDoctor = await Doctor.findOne({ userId: req.user.id }).lean();
+    if (loggedInDoctor && String(appointment.doctorId) !== String(loggedInDoctor._id)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: you can only update appointments assigned to you.',
+      });
+    }
+
     if (String(appointment.patientId) !== String(req.user.id)) {
       return res.status(403).json({
         success: false,
@@ -183,6 +204,15 @@ async function updateAppointmentStatus(req, res, next) {
       });
     }
 
+    // Enforce doctor ownership when the authenticated user has a linked Doctor profile
+    const loggedInDoctor = await Doctor.findOne({ userId: req.user.id }).lean();
+    if (loggedInDoctor && String(appointment.doctorId) !== String(loggedInDoctor._id)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: you can only update appointments assigned to you.',
+      });
+    }
+
     const allowedNext = NEXT_STATUS[appointment.status];
     if (!allowedNext) {
       return res.status(400).json({
@@ -202,6 +232,7 @@ async function updateAppointmentStatus(req, res, next) {
     appointment.status = allowedNext;
     await appointment.save();
     await appointment.populate('doctorId', 'name specialization');
+    await appointment.populate('patientId', 'name email phone');
 
     return res.status(200).json({
       success: true,

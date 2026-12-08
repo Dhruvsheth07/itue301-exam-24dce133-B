@@ -20,6 +20,7 @@ function sanitizeUser(user) {
     email: user.email,
     phone: user.phone,
     role: user.role,
+    isActive: user.isActive !== false,
   };
 }
 
@@ -101,6 +102,13 @@ async function login(req, res, next) {
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password.',
+      });
+    }
+
+    if (user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'This account has been deactivated. Please contact the clinic administrator.',
       });
     }
 
