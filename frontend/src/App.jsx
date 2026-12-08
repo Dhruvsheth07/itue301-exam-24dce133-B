@@ -1,9 +1,52 @@
+import { Suspense, lazy } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import NavBar from './components/NavBar.jsx';
+import ProtectedRoute from './components/ProtectedRoute.jsx';
+import Loading from './components/Loading.jsx';
+import LoginPage from './pages/LoginPage.jsx';
+import BookAppointmentPage from './pages/BookAppointmentPage.jsx';
+import MyAppointmentsPage from './pages/MyAppointmentsPage.jsx';
+
+// Lazy-load DoctorPanel so doctor-specific code loads only when accessed
+const DoctorPanel = lazy(() => import('./pages/DoctorPanel.jsx'));
+
 function App() {
   return (
-    <main style={{ padding: '2rem', fontFamily: 'system-ui, sans-serif' }}>
-      <h1>MediSlot Clinic Appointment Booking System</h1>
-      <p>Frontend project initialized. Ready for Task 1 implementation.</p>
-    </main>
+    <div className="app-shell">
+      <NavBar />
+      <main className="app-main">
+        <Routes>
+          <Route path="/" element={<LoginPage />} />
+          <Route
+            path="/book"
+            element={
+              <ProtectedRoute>
+                <BookAppointmentPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-appointments"
+            element={
+              <ProtectedRoute>
+                <MyAppointmentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/doctor"
+            element={
+              <ProtectedRoute allowedRoles={['doctor']}>
+                <Suspense fallback={<Loading fullPage message="Loading Doctor Panel..." />}>
+                  <DoctorPanel />
+                </Suspense>
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+    </div>
   );
 }
 

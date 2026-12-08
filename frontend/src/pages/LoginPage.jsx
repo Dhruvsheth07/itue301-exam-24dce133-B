@@ -1,0 +1,205 @@
+import { useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+
+function LoginPage() {
+  const { isAuthenticated, role, login } = useAuth();
+  const navigate = useNavigate();
+
+  const [mode, setMode] = useState('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  if (isAuthenticated) {
+    return <Navigate to={role === 'doctor' ? '/doctor' : '/book'} replace />;
+  }
+
+  const handleModeChange = (nextMode) => {
+    setMode(nextMode);
+    setError('');
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    setError('');
+
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedName = name.trim();
+
+    if (mode === 'register' && trimmedName.length < 2) {
+      setError('Please enter your full name (at least 2 characters).');
+      return;
+    }
+
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+
+    if (!password || password.length < 6) {
+      setError('Password must be at least 6 characters long.');
+      return;
+    }
+
+    if (mode === 'register' && password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+
+    setSubmitting(true);
+
+    // Task 1 local context sign-in; Task 2 replaces this with backend API authentication.
+    const displayName =
+      mode === 'register' ? trimmedName : trimmedEmail.split('@')[0] || 'Patient';
+
+    login(
+      {
+        name: displayName,
+        email: trimmedEmail,
+        role: 'patient',
+      },
+      'local-session-pending-api',
+      'patient'
+    );
+
+    setSubmitting(false);
+    navigate('/book', { replace: true });
+  };
+
+  return (
+    <section className="container auth-layout">
+      <div className="auth-hero">
+        <span className="hero-badge">Multi-Speciality Clinic Management</span>
+        <h1 className="hero-title">Streamlined care scheduling with MediSlot</h1>
+        <p className="hero-description">
+          Book in-person or video consultations across specialities, receive instant
+          appointment numbers, and manage your clinic visits in one secure portal.
+        </p>
+
+        <ul className="hero-features">
+          <li>Real-time doctor availability &amp; structured 30-minute clinic slots</li>
+          <li>20% fee savings automatically applied on video consultations</li>
+          <li>Live status tracking from booking through consultation completion</li>
+        </ul>
+      </div>
+
+      <div className="card">
+        <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
+            className={`auth-tab ${mode === 'login' ? 'auth-tab-active' : ''}`}
+            onClick={() => handleModeChange('login')}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'register'}
+            className={`auth-tab ${mode === 'register' ? 'auth-tab-active' : ''}`}
+            onClick={() => handleModeChange('register')}
+          >
+            Patient Register
+          </button>
+        </div>
+
+        <h2 style={{ fontSize: '1.25rem', marginBottom: '0.25rem' }}>
+          {mode === 'login' ? 'Welcome back' : 'Create a patient account'}
+        </h2>
+        <p className="page-subtitle" style={{ marginBottom: '1.25rem' }}>
+          {mode === 'login'
+            ? 'Sign in with your clinic credentials to continue.'
+            : 'Register to book and manage your clinic appointments.'}
+        </p>
+
+        {error && (
+          <div className="alert alert-error" role="alert">
+            <span>{error}</span>
+          </div>
+        )}
+
+        <form className="form-stack" onSubmit={handleSubmit} noValidate>
+          {mode === 'register' && (
+            <div className="form-group">
+              <label htmlFor="auth-name" className="form-label">
+                Full Name
+              </label>
+              <input
+                id="auth-name"
+                type="text"
+                className="form-control"
+                placeholder="e.g. Dhruv Sheth"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </div>
+          )}
+
+          <div className="form-group">
+            <label htmlFor="auth-email" className="form-label">
+              Email Address
+            </label>
+            <input
+              id="auth-email"
+              type="email"
+              className="form-control"
+              placeholder="name@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="auth-password" className="form-label">
+              Password
+            </label>
+            <input
+              id="auth-password"
+              type="password"
+              className="form-control"
+              placeholder="Minimum 6 characters"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
+
+          {mode === 'register' && (
+            <div className="form-group">
+              <label htmlFor="auth-confirm-password" className="form-label">
+                Confirm Password
+              </label>
+              <input
+                id="auth-confirm-password"
+                type="password"
+                className="form-control"
+                placeholder="Re-enter your password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+              />
+            </div>
+          )}
+
+          <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+            {submitting
+              ? 'Please wait...'
+              : mode === 'login'
+                ? 'Sign In to MediSlot'
+                : 'Create Account'}
+          </button>
+        </form>
+      </div>
+    </section>
+  );
+}
+
+export default LoginPage;
